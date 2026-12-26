@@ -12,6 +12,22 @@ const optional = (max: number) =>
     .nullish()
     .transform((v) => v?.replace(/\s+/g, ' ').trim() || null);
 
+/** То же, но переносы строк сохраняются. */
+const multiline = (max: number) =>
+  z
+    .string()
+    .max(max, 'Слишком длинное значение')
+    .nullish()
+    .transform(
+      (v) =>
+        v
+          ?.replace(/\r\n?/g, '\n')
+          .replace(/[^\S\n]+/g, ' ')
+          .replace(/ ?\n ?/g, '\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim() || null,
+    );
+
 export const supplierBody = z.object({
   name: z
     .string()
@@ -19,8 +35,8 @@ export const supplierBody = z.object({
     .pipe(z.string().min(1, 'Введите название').max(200, 'Слишком длинное название')),
   url: optional(500).refine((v) => !v || isHttpUrl(v), 'Введите корректный адрес сайта'),
   address: optional(500),
-  contacts: optional(1000),
-  additionalData: optional(2000),
+  contacts: multiline(1000),
+  additionalData: multiline(2000),
 });
 
 export const date = z.iso.date('Неверная дата');

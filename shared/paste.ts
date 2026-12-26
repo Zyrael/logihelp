@@ -4,6 +4,7 @@ import type { SupplierFields } from './types';
 const URL_RE = /(?:https?:\/\/|www\.)[^\s,;]+|(?<![@\p{L}\d.-])[a-z\d-]+(?:\.[a-z\d-]+)*\.(?:ru|com|net|org|by|kz|su|рф)(?:\/[^\s,;]*)?/iu;
 const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/;
 const ADDRESS_RE = /(^|[\s,])(ул|улица|пр|пр-т|проспект|пер|переулок|ш|шоссе|наб|б-р|бульвар|пл|площадь|г|город|пос|д|дом|стр|склад|офис|корп|мкр)\.?(?=[\s,\d]|$)|^\d{6},/iu;
+const ORG_RE = /^(ооо|оао|зао|ао|пао|ип|тд|торговый дом)(?=[\s"«]|$)/iu;
 const LABEL_RE = /^(название|компания|поставщик|адрес|контакты?|тел(ефон)?|сайт|примечание|комментарий)\s*[:—-]\s*/iu;
 
 /** Раскладывает произвольный текст по полям. Результат — черновик, его проверяет человек. */
@@ -35,6 +36,8 @@ export function parseSupplier(text: string): SupplierFields {
     else if (label === 'адрес') address.push(line);
     else if (label === 'примечание' || label === 'комментарий') rest.push(line);
     else if (label || email || findPhones(line).length) contacts.push(line);
+    // «Торговый дом …» и «ООО Склад …» похожи на адрес, но это название.
+    else if (!name && ORG_RE.test(line) && !/\d/.test(line)) name = line;
     else if (ADDRESS_RE.test(line)) address.push(line);
     else if (!name) name = line;
     else rest.push(line);

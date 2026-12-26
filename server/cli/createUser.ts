@@ -19,10 +19,12 @@ const name = username.parse(values.username);
 const passwordHash = await hashPassword(password.parse(secret));
 const userRole = role.parse(values.role);
 const db = createDb();
-await db.user.upsert({
+const user = await db.user.upsert({
   where: { username: name },
   create: { username: name, passwordHash, role: userRole },
   update: { passwordHash, role: userRole },
 });
+// Смена пароля отсюда тоже завершает все открытые сессии.
+await db.session.deleteMany({ where: { userId: user.id } });
 console.log(`Пользователь ${name} (${userRole}) сохранён`);
 await db.$disconnect();

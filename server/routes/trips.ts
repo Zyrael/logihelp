@@ -20,11 +20,17 @@ export default async function (app: FastifyInstance, { db }: { db: Db }) {
   };
 
   app.get('/api/trips', async (): Promise<TripSummary[]> => {
-    const rows = await db.trip.findMany({
-      include: { stops: { select: { visit: true } } },
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
-      take: 300,
-    });
+    const find = (isTemplate: boolean, take?: number) =>
+      db.trip.findMany({
+        where: { isTemplate },
+        include: { stops: { select: { visit: true } } },
+        orderBy: [{ date: 'desc' }, { id: 'desc' }],
+        take,
+      });
+    // Ограничиваем только рейсы: шаблоны не должны пропадать из списка со временем.
+    const rows = (await Promise.all([find(false, 300), find(true)]))
+      .flat()
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     return rows.map((t) => ({
       id: t.id,
       date: t.date,
@@ -110,9 +116,19 @@ export default async function (app: FastifyInstance, { db }: { db: Db }) {
         );
       }
       if (list) {
+        // Отметки водителя переживают правку рейса, возвращённого в черновик.
+        const before = await tx.stop.findMany({ where: { tripId: params.id } });
+        const marks = new Map(
+          before.map(({ supplierId, visit, driverComment, visitedAt }) => [
+            supplierId,
+            { visit, driverComment, visitedAt },
+          ]),
+        );
         await tx.stop.deleteMany({ where: { tripId: params.id } });
         for (const [position, stop] of list.entries()) {
-          await tx.stop.create({ data: { ...stop, position, tripId: params.id } });
+          await tx.stop.create({
+            data: { ...marks.get(stop.supplierId), ...stop, position, tripId: params.id },
+          });
         }
       }
       return toTrip(await loadTrip(tx, params.id));

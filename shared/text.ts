@@ -51,8 +51,8 @@ export function matchScore(s: SupplierFields, query: string): number {
   const queryDigits = query.replace(/\D/g, '');
   if (queryDigits.length >= 5 && /^[\d\s()+-]+$/.test(query)) {
     // 8 900… и +7 900… — один и тот же номер
-    const tail = queryDigits.length === 11 ? queryDigits.slice(1) : queryDigits;
-    if (digits.includes(tail)) return 3;
+    const prefixed = queryDigits.length === 11 || /^\s*(\+7|8)/.test(query);
+    if (digits.includes(queryDigits) || (prefixed && digits.includes(queryDigits.slice(1)))) return 3;
   }
   let score = 0;
   for (const token of q) {

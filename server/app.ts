@@ -48,12 +48,18 @@ export async function buildApp(opts: AppOptions) {
         serializers: {
           req: (req) => ({
             method: req.method,
-            url: req.url.replace(/(\/(?:api\/shared|d)\/)[^/?]+/, '$1***'),
+            // Второе правило ловит токен в любом искажённом пути (/API/…, /api/%73hared/…).
+            url: req.url
+              .replace(/(\/(?:api\/shared|d)\/)[^/?]+/, '$1***')
+              .replace(/[\w-]{40,}/g, '***'),
           }),
         },
       }
     : false;
-  const app = Fastify({ logger, trustProxy: opts.trustProxy ?? false, bodyLimit: 256 * 1024 });
+  // Доверяем ровно одному прокси: левую часть X-Forwarded-For клиент может подделать.
+  // (Число вместо функции в Fastify 5 не доверяет никому.)
+  const trustProxy = opts.trustProxy ? (_address: string, hop: number) => hop === 0 : false;
+  const app = Fastify({ logger, trustProxy, bodyLimit: 256 * 1024 });
 
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
@@ -105,14 +111,14 @@ export async function buildApp(opts: AppOptions) {
   await app.register(sharedRoutes, deps);
   await app.register(userRoutes, deps);
 
-  if (opts.staticDir && existsSync(opts.staticDir)) {
-    await app.register(fastifyStatic, { root: opts.staticDir });
-    app.setNotFoundHandler((req, reply) =>
-      req.method === 'GET' && !req.url.startsWith('/api/')
-        ? reply.sendFile('index.html')
-        : reply.status(404).send({ message: 'Не найдено' }),
-    );
-  }
+  const spa = !!opts.staticDir && existsSync(opts.staticDir);
+  if (spa) await app.register(fastifyStatic, { root: opts.staticDir! });
+  // Свой обработчик нужен всегда: стандартный пишет в журнал адрес целиком, вместе с токеном.
+  app.setNotFoundHandler((req, reply) =>
+    spa && req.method === 'GET' && !req.url.startsWith('/api/')
+      ? reply.sendFile('index.html')
+      : reply.status(404).send({ message: 'Не найдено' }),
+  );
 
   return app;
 }
