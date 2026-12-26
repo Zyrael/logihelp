@@ -25,7 +25,7 @@ export function parseSupplier(text: string): SupplierFields {
       ? undefined
       : URL_RE.exec(email ? line.replace(email, '') : line)?.[0];
     if (link) {
-      const clean = link.replace(/[.)]+$/, '');
+      const clean: string = link.replace(/[.)]+$/, '');
       url = /^https?:/i.test(clean) ? clean : `https://${clean}`;
       line = line.replace(link, '').replace(/^[\s,;:—-]+|[\s,;:—-]+$/g, '');
       if (!line || label === 'сайт') continue;
